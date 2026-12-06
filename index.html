@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF to PNG Extractor</title>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --text: #0f172a;
+      --muted: #64748b; --primary: #2563eb; --border: #e2e8f0; --success: #16a34a;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; padding: 20px; }
+    .container { max-width: 720px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; font-size: 14px; font-weight: 600; }
+    .badge { background: #dbeafe; color: var(--primary); padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+    .hero { text-align: center; margin-bottom: 24px; }
+    .hero .tag { font-size: 12px; font-weight: 700; color: var(--primary); }
+    .hero h1 { font-size: 24px; margin: 6px 0 10px; }
+    .hero p { color: var(--muted); margin: 0; font-size: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+    .card h2 { font-size: 16px; margin: 0 0 12px; }
+    .upload-box { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 20px 16px; text-align: center; background: #f8fafc; }
+    .native-input { width: 100%; padding: 10px; background: white; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    .file-status { margin-top: 12px; font-size: 14px; color: var(--muted); font-weight: 600; word-break: break-word; }
+    .dpi-header { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
+    input[type="range"] { width: 100%; }
+    .dpi-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .btn { width: 100%; padding: 14px; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
+    .btn-success { background: var(--success); color: white; margin-top: 12px; }
+    .status-box { display: none; text-align: center; margin-top: 20px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; }
+    .progress-bar { width: 100%; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin: 12px 0; }
+    .progress-fill { height: 100%; width: 0%; background: var(--primary); transition: width 0.2s; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>▣ PDF toPNG</div>
+    <div class="badge">100% diproses di browser</div>
+  </header>
+
+  <section class="hero">
+    <div class="tag">PDF IMAGE CONVERTER</div>
+    <h1>Ubah PDF jadi PNG. Sekaligus, tanpa ribet.</h1>
+    <p>Konversi banyak file PDF, otomatis per halaman, lalu download semua gambar dalam satu ZIP.</p>
+  </section>
+
+  <div class="card">
+    <h2>1. Pilih file PDF</h2>
+    <div class="upload-box">
+      <input type="file" id="fileInput" class="native-input" accept="application/pdf,.pdf" multiple />
+      <div style="font-size: 12px; color: var(--muted); margin-top: 8px;">Pilih file asli dari folder Penyimpanan Internal</div>
+    </div>
+    <div class="file-status" id="fileStatus">Belum ada file</div>
+  </div>
+
+  <div class="card">
+    <h2>2. Atur kualitas gambar</h2>
+    <div class="dpi-header">
+      <span>Resolusi output</span>
+      <strong><span id="dpiValue">150</span> DPI</strong>
+    </div>
+    <input type="range" id="dpiRange" min="150" max="1200" step="50" value="150" />
+    <div class="dpi-labels">
+      <span>150 DPI</span>
+      <span>1200 DPI</span>
+    </div>
+  </div>
+
+  <button class="btn btn-primary" id="convertBtn" disabled>Konversi PDF ke PNG →</button>
+
+  <div class="status-box" id="statusBox">
+    <div id="processingView">
+      <div><strong>Memproses…</strong> <span id="percentText">0%</span></div>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <div id="doneView" style="display: none;">
+      <div style="font-size: 28px; color: var(--success);">✓</div>
+      <div><strong>Konversi selesai!</strong></div>
+      <button class="btn btn-success" id="downloadBtn">⬇ Download ZIP Hasil</button>
+      <p style="font-size: 12px; color: var(--muted); margin-top: 8px;">Halaman akan dimuat ulang otomatis setelah file terunduh.</p>
+    </div>
+  </div>
+</div>
+<script>
+  function initPdfWorker() {
+    if (typeof pdfjsLib !== 'undefined') {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://jsdelivr.net';
+    }
+  }
+  initPdfWorker();
+
+  const fileInput = document.getElementById('fileInput');
+  const fileStatus = document.getElementById('fileStatus');
+  const dpiRange = document.getElementById('dpiRange');
+  const dpiValue = document.getElementById('dpiValue');
+  const convertBtn = document.getElementById('convertBtn');
+  const statusBox = document.getElementById('statusBox');
+  const processingView = document.getElementById('processingView');
+  const doneView = document.getElementById('doneView');
+  const percentText = document.getElementById('percentText');
+  const progressFill = document.getElementById('progressFill');
+  const downloadBtn = document.getElementById('downloadBtn');
+
+  let loadedBuffers = [];
+  let zipBlobUrl = null;
+
+  dpiRange.addEventListener('input', () => { dpiValue.textContent = dpiRange.value; });
+
+  function readFileBuffer(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Gagal membaca file dari HP'));
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  fileInput.addEventListener('change', async function() {
+    const files = Array.from(this.files || []);
+    loadedBuffers = [];
+    if (files.length === 0) return;
+
+    fileStatus.textContent = 'Membaca isi file PDF...';
+    fileStatus.style.color = '#2563eb';
+    convertBtn.disabled = true;
+
+    try {
+      let infoList = [];
+      for (const file of files) {
+        const buffer = await readFileBuffer(file);
+        if (!buffer || buffer.byteLength === 0) {
+          throw new Error('File "' + file.name + '" terbaca kosong (0 KB). Pilih dari Penyimpanan Internal.');
+        }
+        const sizeKB = Math.max(1, Math.round(buffer.byteLength / 1024));
+        const cleanName = (file.name || 'dokumen').replace(/\.pdf$/i, '');
+        loadedBuffers.push({ name: cleanName, data: buffer });
+        infoList.push(file.name + ' (' + sizeKB + ' KB)');
+      }
+      fileStatus.textContent = '✓ Siap: ' + infoList.join(', ');
+      fileStatus.style.color = '#16a34a';
+      convertBtn.disabled = false;
+    } catch (err) {
+      fileStatus.textContent = '⚠ ' + err.message;
+      fileStatus.style.color = '#dc2626';
+    }
+  });
+  function updateProgress(percent) {
+    percentText.textContent = percent + '%';
+    progressFill.style.width = percent + '%';
+  }
+
+  convertBtn.addEventListener('click', async () => {
+    if (loadedBuffers.length === 0) return;
+    initPdfWorker();
+    if (typeof pdfjsLib === 'undefined' || typeof JSZip === 'undefined') {
+      alert('Koneksi internet dibutuhkan untuk memuat mesin PDF. Nyalakan data seluler lalu refresh halaman ini.');
+      return;
+    }
+
+    convertBtn.disabled = true;
+    statusBox.style.display = 'block';
+    processingView.style.display = 'block';
+    doneView.style.display = 'none';
+    updateProgress(0);
+
+    const dpi = parseInt(dpiRange.value, 10);
+    const scale = dpi / 72;
+    const zip = new JSZip();
+
+    try {
+      let pdfDocs = [];
+      let totalPages = 0;
+
+      for (const item of loadedBuffers) {
+        const pdf = await pdfjsLib.getDocument({ data: item.data.slice(0) }).promise;
+        pdfDocs.push({ name: item.name, pdf: pdf });
+        totalPages += pdf.numPages;
+      }
+
+      let processedPages = 0;
+
+      for (const docItem of pdfDocs) {
+        for (let pageNum = 1; pageNum <= docItem.pdf.numPages; pageNum++) {
+          const page = await docItem.pdf.getPage(pageNum);
+          const viewport = page.getViewport({ scale: scale });
+
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+
+          await page.render({ canvasContext: context, viewport: viewport }).promise;
+
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+          const pageStr = String(pageNum).padStart(3, '0');
+          zip.file(docItem.name + '_halaman_' + pageStr + '.png', blob);
+
+          processedPages++;
+          updateProgress(Math.round((processedPages / totalPages) * 100));
+        }
+      }
+
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      if (zipBlobUrl) URL.revokeObjectURL(zipBlobUrl);
+      zipBlobUrl = URL.createObjectURL(zipBlob);
+
+      processingView.style.display = 'none';
+      doneView.style.display = 'block';
+    } catch (err) {
+      alert('Gagal mengonversi PDF: ' + err.message);
+      convertBtn.disabled = false;
+      statusBox.style.display = 'none';
+    }
+  });
+  function triggerZipDownload(blobUrl) {
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = 'PDF_to_PNG_' + Date.now() + '.zip';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function schedulePageReload() {
+    downloadBtn.disabled = true;
+    downloadBtn.textContent = 'Mengunduh & memuat ulang...';
+    setTimeout(() => {
+      window.location.reload();
+    }, 1500);
+  }
+
+  downloadBtn.addEventListener('click', () => {
+    if (!zipBlobUrl) return;
+    triggerZipDownload(zipBlobUrl);
+    schedulePageReload();
+  });
+</script>
+</body>
+</html>
